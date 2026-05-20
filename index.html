@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GASFLOW 3D - Simulador de Válvulas de Gas</title>
+    <link rel="stylesheet" href="styles.css?v=1.4">
+    <!-- Google Fonts para tipografía industrial premium -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;800&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+    <!-- Three.js para renderizado de gráficos 3D -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <!-- OrbitControls para permitir navegación interactiva en 3D -->
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+</head>
+<body>
+    <div class="app-container">
+        <!-- Encabezado SCADA principal -->
+        <header class="app-header">
+            <div class="logo-area">
+                <div class="logo-icon">
+                    <span class="pulse-ring"></span>
+                    <span class="inner-dot"></span>
+                </div>
+                <div>
+                    <h1>GASFLOW 3D</h1>
+                    <p class="subtitle">Entrenamiento Cinemático en 3D • Edición Acero Claro</p>
+                </div>
+            </div>
+            <div class="header-status">
+                <span class="status-label">ESTADO DEL SISTEMA:</span>
+                <span id="system-status-badge" class="status-badge status-normal">OPERACIÓN NORMAL</span>
+            </div>
+        </header>
+
+        <div class="main-content">
+            <!-- Columna Izquierda: Visor 3D WebGL y controles de reproducción -->
+            <section class="simulation-panel">
+                <div class="viewport-container">
+                    <!-- Contenedor del lienzo 3D de Three.js -->
+                    <div id="canvas-container3d">
+                        <div id="label-vsm1" class="static-valve-label">VSM-1</div>
+                        <div id="label-vsm2" class="static-valve-label">VSM-2</div>
+                        <div id="label-vcp" class="static-valve-label">VCP</div>
+                        <div id="label-vbp" class="static-valve-label">BYPASS</div>
+                        <div id="label-strainer" class="static-valve-label">FILTRO Y</div>
+                        <div id="label-psv" class="static-valve-label">PSV (ALIVIO)</div>
+                        <div id="label-drain" class="static-valve-label">DRENAJE</div>
+                    </div>
+                    
+                    <!-- HUD superpuesto sobre el visor 3D para presiones en tiempo real -->
+                    <div class="hud-overlay">
+                        <div class="hud-card">
+                            <span class="hud-title">PRESIÓN ENTRADA</span>
+                            <span id="hud-press-inlet" class="hud-value mono">150.0 PSI</span>
+                        </div>
+                        <div class="hud-card">
+                            <span class="hud-title">PRESIÓN CENTRAL</span>
+                            <span id="hud-press-center" class="hud-value mono">40.0 PSI</span>
+                        </div>
+                        <div class="hud-card">
+                            <span class="hud-title">PRESIÓN SALIDA</span>
+                            <span id="hud-press-outlet" class="hud-value mono">40.0 PSI</span>
+                        </div>
+                        <div class="hud-card">
+                            <span class="hud-title">FLUJO ACTIVO</span>
+                            <span id="hud-flow-line" class="hud-value mono color-normal">LÍNEA PRINCIPAL</span>
+                        </div>
+                    </div>
+
+                    <!-- Instrucción interactiva de ayuda 3D -->
+                    <div class="help-3d-hint">
+                        <span>Arrastra para rotar en 3D | Rueda para Zoom | Clic en válvulas</span>
+                    </div>
+
+                    <!-- Cartel flotante de acción del operador -->
+                    <div id="operator-badge" class="operator-badge"></div>
+
+                    <!-- Subtítulos dinámicos en español estilo cine -->
+                    <div class="subtitles-overlay">
+                        <div id="subtitles-box" class="subtitles-content">
+                            Cargando la simulación 3D...
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Barra de control del video/cinemática -->
+                <div class="media-controls">
+                    <button id="btn-play" class="control-btn play-btn" title="Reproducir / Pausar">
+                        <svg class="icon-play" viewBox="0 0 24 24"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+                        <svg class="icon-pause hidden" viewBox="0 0 24 24"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>
+                        <span id="play-text">Iniciar Narración</span>
+                    </button>
+                    <button id="btn-restart" class="control-btn" title="Reiniciar Narración">
+                        <svg viewBox="0 0 24 24"><path d="M12 5V1L7 6l5 5V7c3.31 0 6 2.69 6 6s-2.69 6-6 6-6-2.69-6-6H4c0 4.42 3.58 8 8 8s8-3.58 8-8-3.58-8-8-8z"/></svg>
+                    </button>
+                    
+                    <div class="progress-container">
+                        <span id="time-current" class="time-label mono">00:00</span>
+                        <div id="timeline-track" class="timeline-track">
+                            <div id="timeline-fill" class="timeline-fill" style="width: 0%;"></div>
+                        </div>
+                        <span id="time-total" class="time-label mono">02:30</span>
+                    </div>
+                    
+                    <div class="volume-control">
+                        <button id="btn-mute" class="control-btn mini-btn" title="Silenciar / Activar Voz">
+                            <svg class="icon-volume" viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/></svg>
+                            <svg class="icon-mute hidden" viewBox="0 0 24 24"><path d="M16.5 12c0-1.77-1.02-3.29-2.5-4.03v2.21l2.45 2.45c.03-.21.05-.42.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51C20.63 14.91 21 13.5 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3L3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06c1.38-.31 2.63-.95 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4L9.91 6.09 12 8.18V4z"/></svg>
+                        </button>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Columna Derecha: Panel educativo y de control interactivo -->
+            <aside class="control-panel">
+                <!-- Tarjeta del Modo de Operación -->
+                <div class="panel-card mode-card">
+                    <h2>Modo de Funcionamiento</h2>
+                    <div class="mode-switch-group">
+                        <button id="mode-narrated" class="mode-btn active">
+                            <span class="mode-indicator"></span>
+                            Video Narrado
+                        </button>
+                        <button id="mode-interactive" class="mode-btn">
+                            <span class="mode-indicator"></span>
+                            Control Libre 3D
+                        </button>
+                    </div>
+                    <p id="mode-desc" class="card-hint">La cámara y la explicación avanzan solas de forma cinemática.</p>
+                </div>
+
+                <!-- Tarjeta de Fases de Capacitación -->
+                <div class="panel-card phases-card">
+                    <h2>Etapas del Protocolo</h2>
+                    <ol class="phases-list">
+                        <li id="phase-0" class="phase-item active" data-step="0">
+                            <span class="phase-num">1</span>
+                            <span class="phase-name">Introducción al Arreglo</span>
+                        </li>
+                        <li id="phase-1" class="phase-item" data-step="1">
+                            <span class="phase-num">2</span>
+                            <span class="phase-name">Operación Normal (Línea Principal)</span>
+                        </li>
+                        <li id="phase-2" class="phase-item" data-step="2">
+                            <span class="phase-num">3</span>
+                            <span class="phase-name">Falla Crítica de la VSM-2</span>
+                        </li>
+                        <li id="phase-3" class="phase-item" data-step="3">
+                            <span class="phase-num">4</span>
+                            <span class="phase-name">Habilitación del Bypass</span>
+                        </li>
+                        <li id="phase-4" class="phase-item" data-step="4">
+                            <span class="phase-num">5</span>
+                            <span class="phase-name">Aislamiento de la Línea de Control</span>
+                        </li>
+                        <li id="phase-5" class="phase-item" data-step="5">
+                            <span class="phase-num">6</span>
+                            <span class="phase-name">Zona Segura de Mantenimiento</span>
+                        </li>
+                    </ol>
+                </div>
+
+                <!-- Tarjeta Dinámica de Ficha Técnica / Explicación Física -->
+                <div class="panel-card tech-card">
+                    <h2>Ficha Técnica y Física</h2>
+                    <div id="tech-details" class="tech-details-content">
+                        <h3 id="tech-title" class="color-highlight">Válvula de Control de Presión (VCP)</h3>
+                        <div class="tech-grid">
+                            <div class="tech-cell">
+                                <span class="label">Función</span>
+                                <span id="tech-func" class="val">Reducir y estabilizar presión de salida</span>
+                            </div>
+                            <div class="tech-cell">
+                                <span class="label">Diseño</span>
+                                <span id="tech-design" class="val">Accionamiento por diafragma neumático</span>
+                            </div>
+                            <div class="tech-cell">
+                                <span class="label">Estado Actual</span>
+                                <span id="tech-status" class="val-status open">Abierta (Regulando)</span>
+                            </div>
+                            <div class="tech-cell">
+                                <span class="label">Fenómeno Físico</span>
+                                <span id="tech-physics" class="val">Pérdida de carga localizada (estrangulamiento)</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Botón de Grabación local de Video -->
+                <div class="recording-card-hint">
+                    <p>💡 <strong>¿Cómo exportar a MP4 con audio?</strong></p>
+                    <p>Para renderizar el video educativo 3D en formato MP4 con voz narrada en alta definición, ejecuta el script en tu terminal: <code>python generate_video.py</code>. El archivo se guardará automáticamente en este directorio.</p>
+                </div>
+            </aside>
+        </div>
+
+        <!-- Barra de Estado inferior de Presión -->
+        <footer class="app-footer">
+            <div class="footer-readout">
+                <span class="label">PRESIÓN ENTRADA:</span>
+                <span id="status-press-inlet" class="val-mono">150.0 PSI</span>
+            </div>
+            <div class="footer-readout">
+                <span class="label">PRESIÓN SALIDA:</span>
+                <span id="status-press-outlet" class="val-mono">40.0 PSI</span>
+            </div>
+            <div class="footer-readout">
+                <span class="label">CAUDAL DE DISEÑO:</span>
+                <span class="val-mono">45,000 m³/h</span>
+            </div>
+            <div class="footer-readout system-badge-container">
+                <span class="label">TIPO DE SIMULACIÓN:</span>
+                <span class="simulation-tag">WebGL 3D EN VIVO</span>
+            </div>
+        </footer>
+    </div>
+
+    <!-- Archivo principal de la aplicación -->
+    <script src="app.js?v=2.2"></script>
+</body>
+</html>
